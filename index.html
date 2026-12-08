@@ -4452,7 +4452,14 @@ if (gateEl) new MutationObserver(function(){ if (!gateEl.hidden) paintProgress()
 </script>
 <!-- DEC8 Idea 20: Picture Chamber (additive, view-only) -->
 <style>
-#wsd8Btn{position:fixed;right:10px;bottom:86px;z-index:9990;background:#26314e;color:#e8ecff;border:2px solid #8fa3d9;border-radius:999px;padding:9px 14px;font-weight:700;font-size:14px;box-shadow:0 3px 10px rgba(0,0,0,.4);cursor:pointer}
+#wsd8Btn{position:fixed;right:10px;bottom:150px;z-index:65;background:#26314e;color:#e8ecff;border:2px solid #8fa3d9;border-radius:999px;padding:9px 14px;font-weight:700;font-size:14px;box-shadow:0 3px 10px rgba(0,0,0,.4);cursor:pointer}
+/* AUDIT FIX 2026-12-08 (goldtouch mirror of the sg-life fix): start overlay
+   was only as tall as the stage while its card is far taller, leaving the
+   Play button below an un-signposted fold. Full-screen fixed gate,
+   top-anchored, scrollable; profile chip stays tappable. */
+#startOverlay{position:fixed;flex-direction:column;align-items:center;justify-content:flex-start;overflow-y:auto}
+#startOverlay>*{margin-top:auto}
+#profileChip{position:relative;z-index:86}
 #wsd8Panel{position:fixed;inset:0;z-index:9991;background:rgba(6,8,16,.74);display:none;align-items:center;justify-content:center;padding:14px}
 #wsd8Panel.open{display:flex}
 .wsd8-card{background:#141a2e;color:#e8ecff;border:2px solid #8fa3d9;border-radius:16px;max-width:430px;width:100%;max-height:88vh;overflow:auto;padding:16px;font-family:inherit}

@@ -90,6 +90,9 @@
     min-width:52px;min-height:52px;justify-content:center;align-content:center;
   }
   .piece.selected{border-color:var(--accent);}
+  .piece.queued{border-color:var(--accent);animation:queuedPulse .55s ease-in-out infinite alternate;}
+  @keyframes queuedPulse{from{box-shadow:0 0 0 0 rgba(255,183,3,0);}to{box-shadow:0 0 0 4px rgba(255,183,3,.55);}}
+  @media (prefers-reduced-motion: reduce){ .piece.queued{animation:none;box-shadow:0 0 0 3px rgba(255,183,3,.7);} }
   .piece.used{opacity:.18;pointer-events:none;}
   .piece .pcell{width:17px;height:17px;border-radius:4px;}
   .piece .pcell.on{box-shadow:inset 0 -2px 0 rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.3);}
@@ -2377,7 +2380,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     game.tray.forEach(function(entry, idx){
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'piece' + (entry.used ? ' used' : '') + (selected === idx ? ' selected' : '');
+      b.className = 'piece' + (entry.used ? ' used' : '') + (selected === idx ? ' selected' : '') + (bufferedPlace && bufferedPlace.slot === idx ? ' queued' : '');
       b.style.gridTemplateColumns = 'repeat(' + entry.piece.shape.w + ', 17px)';
       b.innerHTML = pieceGridHTML(entry.piece, 17);
       b.setAttribute('aria-label', entry.piece.bomb ? 'Bomb stone — blasts a 3 by 3 area clear' : (entry.piece.prismCell ? 'Piece ' + (idx + 1) + ' with a Prism stone — it counts as any colour for a Wonder Link' : 'Piece ' + (idx + 1)));
@@ -2450,10 +2453,51 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     setTimeout(function(){ sfx('win'); }, 350);
     setTimeout(function(){ w.remove(); }, 2700);
   }
+  /* ---- INPUT BUFFERING (Candy Crush "no dead wait", 2026-12-12): while a
+     clear/melt is still animating (the Phase A -> settled render beat,
+     FUN.CLEAR_MS / CLEAR_BIG_MS), a placement is neither eaten nor executed
+     blind against a board the player cannot see yet — it is QUEUED (one
+     move only; a second input during the beat is ignored and never
+     replaces the queue) and fires the instant the board settles,
+     re-validated against the settled board. A queue that is no longer
+     legal at settle time drops silently. ---- */
+  var resolveWindowUntil = 0;
+  var bufferedPlace = null;
+  function markBufferedPiece(){
+    if (!bufferedPlace) return;
+    var el = trayEl.children[bufferedPlace.slot];
+    if (el) el.classList.add('queued');
+  }
+  function flushBufferedPlace(){
+    resolveWindowUntil = 0;
+    if (!bufferedPlace) return;
+    var b = bufferedPlace; bufferedPlace = null;
+    if (!started || gamePaused() || !game || game.over || game.pendingSecond) return;
+    var entry = game.tray[b.slot];
+    if (!entry || entry.used || entry.piece !== b.piece) return;   /* piece swapped/used meanwhile — drop silently */
+    if (!canPlace(game.board, entry.piece.shape, b.r, b.c)) return; /* board changed under it — drop silently */
+    attemptPlace(b.slot, b.r, b.c);
+  }
+  window.__inputBufferState = function(){ return bufferedPlace ? { slot: bufferedPlace.slot, r: bufferedPlace.r, c: bufferedPlace.c } : null; };
+  window.__funpassPlace = attemptPlace;   /* test hook, same idiom as Tumble Stones */
   function attemptPlace(slot, r, c){
     if (!started) return;
     var entry = game.tray[slot];
     if (!entry) return;
+    if (Date.now() < resolveWindowUntil){
+      /* Board is mid-clear-animation: queue this move (one only) instead of
+         placing it against the not-yet-visible settled board. A drop that
+         cannot fit the settled board gets the normal doesn't-fit feedback
+         right away — it is never queued. */
+      if (!bufferedPlace && !entry.used && !game.over && !game.pendingSecond){
+        if (canPlace(game.board, entry.piece.shape, r, c)){
+          bufferedPlace = { slot: slot, r: r, c: c, piece: entry.piece };
+          markBufferedPiece();
+          say('⏱ Queued — that move plays the moment the board settles.');
+        } else { invalidFeedback(slot); say('That spot doesn’t fit — try another.'); }
+      }
+      return;
+    }
     var color = entry.piece.bomb ? THEME.bombColor : THEME.palette[entry.piece.color - 1];
     var preColors = game.board.map(function(row){ return row.slice(); });
     wwBeforeMove();
@@ -2492,7 +2536,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       popPlacedCells(entry, r, c);
       comboSfx(res);
       maybeSurprise(res);
-      setTimeout(function(){ renderAll(null, null, fallsMap); }, fxLvl >= 2 ? FUN.CLEAR_BIG_MS : FUN.CLEAR_MS);
+      var resolveMs = fxLvl >= 2 ? FUN.CLEAR_BIG_MS : FUN.CLEAR_MS;
+      resolveWindowUntil = Date.now() + resolveMs;
+      setTimeout(function(){ renderAll(null, null, fallsMap); flushBufferedPlace(); }, resolveMs);
     } else { renderAll(); popPlacedCells(entry, r, c); if (res.bomb) wfxBomb(r, c); else wfxPlace(res.placed); }
     if (res.bomb) say('💣 Boom! ' + res.removed + ' stones blasted (+' + res.pointsGain + ' ' + THEME.currency + ')');
     else if (res.linkStones > 0 && res.lines > 0) say('🔗 Wonder Link! ' + res.linkStones + ' stones melted + ' + res.lines + (res.lines === 1 ? ' line' : ' lines') + ' — +' + res.pointsGain + ' ' + THEME.currency);

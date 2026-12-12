@@ -5039,6 +5039,7 @@ if (gateEl) new MutationObserver(function(){ if (!gateEl.hidden) paintProgress()
     var db = document.getElementById('dailyBtn'); if (db) db.click();
   }
   function renderStep(){
+    if (!overlay) return; /* stale click after the draft closed: nothing to render into */
     var junction = picks.length; /* 0 or 1 */
     var opts = optionsFor(junction + 1, picks[0]);
     overlay.innerHTML = '';
@@ -5052,7 +5053,7 @@ if (gateEl) new MutationObserver(function(){ if (!gateEl.hidden) paintProgress()
       var b = document.createElement('button'); b.type = 'button';
       b.style.cssText = 'display:block;width:100%;text-align:left;margin:0 0 12px;padding:16px;border-radius:16px;border:2px solid var(--border,#445);background:rgba(255,255,255,.06);color:inherit;font:inherit;cursor:pointer;min-height:64px;';
       b.innerHTML = '<span style="font-size:24px;">' + ch.icon + '</span> <b style="font-size:17px;">' + ch.name + '</b><br><span style="font-size:14px;opacity:.85;">' + ch.desc + '</span>';
-      b.addEventListener('click', function(){ picks.push(ch.id); if (picks.length === 2) deal(); else renderStep(); });
+      b.addEventListener('click', function(){ if (!overlay) return; picks.push(ch.id); if (picks.length === 2) deal(); else renderStep(); });
       card.appendChild(b);
     });
     var cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn'; cancel.textContent = 'Not now';
